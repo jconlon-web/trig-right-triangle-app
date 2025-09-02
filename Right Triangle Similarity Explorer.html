@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Right Triangle Similarity Explorer</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; text-align: center; }
+
+    #canvasWrapper {
+      width: 800px;
+      height: 500px;
+      overflow: auto;
+      border: 1px solid black;
+      margin: 0 auto;
+    }
+
+    canvas {
+      background-color: white;
+      cursor: crosshair;
+    }
+
+    #info {
+      margin-top: 10px;
+      max-width: 800px;
+      margin-inline: auto;
+    }
+  </style>
+</head>
+<body>
+  <h1>Right Triangle Similarity Explorer</h1>
+  <p>1. Click two points to define a leg (AB).<br>
+     2. A perpendicular line will appear at point A.<br>
+     3. Click a third point on that line to define point C (∠A is 90°).<br>
+     4. You will be asked for a scale factor (25% to 200%), and a similar triangle A′B′C′ will be drawn.</p>
+
+  <div id="canvasWrapper">
+    <canvas id="triangleCanvas" width="2000" height="2000"></canvas>
+  </div>
+
+  <div id="info"></div>
+
+  <script>
+    const canvas = document.getElementById('triangleCanvas');
+    const ctx = canvas.getContext('2d');
+    const info = document.getElementById('info');
+    const canvasWrapper = document.getElementById('canvasWrapper');
+
+    let stage = 0;
+    let A, B, C;
+    let perpLine = null;
+
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left + canvasWrapper.scrollLeft;
+      const y = e.clientY - rect.top + canvasWrapper.scrollTop;
+      const clicked = { x, y };
+
+      if (stage === 0) {
+        A = clicked;
+        drawPoint(A, 'A');
+        stage = 1;
+      } else if (stage === 1) {
+        B = clicked;
+        drawPoint(B, 'B');
+        drawLine(A, B, 'blue');
+        drawPerpendicularLine(A, B);
+        stage = 2;
+      } else if (stage === 2) {
+        C = projectToLine(clicked, perpLine);
+        drawPoint(C, 'C');
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawLine(A, B, 'blue');
+        drawLine(A, C, 'blue');
+        drawLine(B, C, 'blue');
+        drawPoint(A, 'A');
+        drawPoint(B, 'B');
+        drawPoint(C, 'C');
+
+        const triangle = [A, B, C];
+        displayMeasurements(triangle, "Original Triangle");
+
+        let scalePercent;
+        do {
+          const input = prompt("Enter scale factor for similar triangle (25% to 200%):", "150");
+          scalePercent = parseFloat(input);
+        } while (isNaN(scalePercent) || scalePercent < 25 || scalePercent > 200);
+
+        const scaleFactor = scalePercent / 100;
+        const offsetX = 100;
+        const offsetY = 100;
+
+        const similar = triangle.map(p => ({
+          x: (p.x - A.x) * scaleFactor + A.x + offsetX,
+          y: (p.y - A.y) * scaleFactor + A.y + offsetY
+        }));
+
+        drawTriangle(similar, 'green', ["A′", "B′", "C′"]);
+        displayMeasurements(similar, `Similar Triangle (${scalePercent}%)`);
+        stage = 3;
+      } else {
+        reset();
+      }
+    });
+
+    function reset() {
+      stage = 0;
+      A = B = C = null;
+      perpLine = null;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      info.innerHTML = "";
+    }
+
+    function drawPoint(p, label) {
+      ctx.fillStyle = 'black';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillText(label, p.x + 5, p.y - 5);
+    }
+
+    function drawLine(p1, p2, color = 'black') {
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+    }
+
+    function drawTriangle(pts, color, labels = ["A", "B", "C"]) {
+      drawLine(pts[0], pts[1], color);
+      drawLine(pts[1], pts[2], color);
+      drawLine(pts[2], pts[0], color);
+      drawPoint(pts[0], labels[0]);
+      drawPoint(pts[1], labels[1]);
+      drawPoint(pts[2], labels[2]);
+    }
+
+    function drawPerpendicularLine(A, B) {
+      const dx = B.x - A.x;
+      const dy = B.y - A.y;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      const ux = -dy / len;
+      const uy = dx / len;
+
+      const length = 1000;
+      const P1 = { x: A.x + ux * length, y: A.y + uy * length };
+      const P2 = { x: A.x - ux * length, y: A.y - uy * length };
+
+      drawLine(P1, P2, 'gray');
+      perpLine = { point: A, direction: { x: ux, y: uy } };
+    }
+
+    function projectToLine(p, line) {
+      const { point: A, direction: u } = line;
+      const apx = p.x - A.x;
+      const apy = p.y - A.y;
+      const t = apx * u.x + apy * u.y;
+      return {
+        x: A.x + t * u.x,
+        y: A.y + t * u.y
+      };
+    }
+
+    function distance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function angle(A, B, C) {
+      const ab = distance(A, B);
+      const bc = distance(B, C);
+      const ac = distance(A, C);
+      return Math.acos((ab ** 2 + bc ** 2 - ac ** 2) / (2 * ab * bc)) * 180 / Math.PI;
+    }
+
+    function displayMeasurements(pts, label) {
+      const [A, B, C] = pts;
+      const ab = distance(A, B).toFixed(2);
+      const bc = distance(B, C).toFixed(2);
+      const ca = distance(C, A).toFixed(2);
+
+      const angleA = angle(B, A, C).toFixed(1);
+      const angleB = angle(C, B, A).toFixed(1);
+      const angleC = (180 - angleA - angleB).toFixed(1);
+
+      info.innerHTML += `
+        <h3>${label}</h3>
+        Side lengths: AB = ${ab}, BC = ${bc}, CA = ${ca}<br>
+        Angles: ∠A = ${angleA}°, ∠B = ${angleB}°, ∠C = ${angleC}°<br><hr>
+      `;
+    }
+  </script>
+</body>
+</html>
